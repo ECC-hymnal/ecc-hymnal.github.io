@@ -29,6 +29,13 @@ h1.it{font-weight:800;font-style:italic}
 .search{display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);padding:0 18px;height:60px;background:transparent}
 .search svg{flex:none}
 .search input{flex:1;border:0;background:none;font:italic 16px Poppins,sans-serif;color:var(--ink);outline:none;height:100%}
+.searchwrap{position:relative}
+.sugg{position:absolute;left:0;right:0;top:100%;margin:0;padding:0;list-style:none;background:var(--card);border:1.5px solid var(--line);border-top:0;z-index:4;box-shadow:0 10px 24px rgba(0,0,0,.12);display:none}
+.sugg.on{display:block}
+.sugg button{display:block;width:100%;text-align:left;padding:12px 18px;font-style:italic;font-size:16px;line-height:1.3;min-height:44px}
+.sugg button b{font-weight:700}
+.sugg button[aria-selected=true]{background:var(--line)}
+.sugg button+button{border-top:1px solid var(--line)}
 .search input::placeholder{color:var(--ink);opacity:.85}
 .chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:56px 0 64px}
 .chips button{display:flex;flex-direction:column;justify-content:space-between;gap:22px;font-weight:800;font-size:clamp(19px,5.6vw,23px);line-height:1.2;color:var(--ink);min-height:96px;padding:0}
@@ -138,14 +145,43 @@ function library() {
   if (!document.getElementById('q')) {
     app.innerHTML = `
     <p class="kicker">Our Songbook</p><h1>Search Songs</h1><span class="tick"></span>
-    <label class="search"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9.5" cy="9.5" r="7.5"/><path d="M15 15l5.5 5.5"/></svg>
-      <input id="q" type="search" placeholder="Search title, lyrics, or number" autocomplete="off" aria-label="Search title, lyrics, or number"></label>
+    <div class="searchwrap"><label class="search"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9.5" cy="9.5" r="7.5"/><path d="M15 15l5.5 5.5"/></svg>
+      <input id="q" type="search" placeholder="Search title, lyrics, or number" autocomplete="off" aria-label="Search title, lyrics, or number" role="combobox" aria-autocomplete="list" aria-controls="sugg" aria-expanded="false"></label>
+    <div class="sugg" id="sugg" role="listbox"></div></div>
     <div class="chips">${[['all','All<br>Songs'],['this','This<br>Sunday'],['last','Last<br>Sunday']].map(([k,l]) => `<button data-filter="${k}">${l}</button>`).join('')}</div>
     <div id="results"></div>`;
     const qi = document.getElementById('q');
     qi.value = query;
     let timer;
-    qi.addEventListener('input', () => { query = qi.value; clearTimeout(timer); timer = setTimeout(results, 120); });
+    const sg = document.getElementById('sugg');
+    let sel = -1;
+    const hide = () => { sg.classList.remove('on'); qi.setAttribute('aria-expanded', 'false'); sel = -1; };
+    const suggest = () => {
+      const q = qi.value.trim().toLowerCase();
+      if (!q) return hide();
+      const rank = s => { const t = s.t.toLowerCase(); return t.startsWith(q) ? 0 : (' ' + t).includes(' ' + q) ? 1 : t.includes(q) ? 2 : 9; };
+      const hits = DATA.map(s => [rank(s), s]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1].n - b[1].n).slice(0, 6).map(x => x[1]);
+      if (!hits.length || (hits.length === 1 && hits[0].t.toLowerCase() === q)) return hide();
+      const mark = t => { const i = t.toLowerCase().indexOf(q); return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<b>' + esc(t.slice(i, i + q.length)) + '</b>' + esc(t.slice(i + q.length)); };
+      sg.innerHTML = hits.map(s => `<button role="option" data-open="${s.id}">${mark(s.t)}</button>`).join('');
+      sel = -1; sg.classList.add('on'); qi.setAttribute('aria-expanded', 'true');
+    };
+    sg.addEventListener('mousedown', e => e.preventDefault());
+    qi.addEventListener('input', () => { query = qi.value; suggest(); clearTimeout(timer); timer = setTimeout(results, 120); });
+    qi.addEventListener('focus', suggest);
+    qi.addEventListener('blur', () => setTimeout(hide, 150));
+    qi.addEventListener('keydown', e => {
+      const opts = [...sg.querySelectorAll('button')];
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!opts.length || !sg.classList.contains('on')) return;
+        e.preventDefault();
+        sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length;
+        opts.forEach((o, i) => o.setAttribute('aria-selected', String(i === sel)));
+      } else if (e.key === 'Enter') {
+        if (sel >= 0 && opts[sel]) { e.preventDefault(); opts[sel].click(); }
+        else { hide(); qi.blur(); }
+      } else if (e.key === 'Escape') hide();
+    });
   } else if (document.getElementById('q').value !== query) {
     document.getElementById('q').value = query;
   }
