@@ -112,7 +112,7 @@ function row(s, i, opts = {}) {
   return `<li><button class="row" data-open="${s.id}"><span class="num">${esc(n)}</span><span><span class="ttl">${esc(s.t)}</span><span class="by">${by(s)}</span></span>${chev}</button></li>`;
 }
 
-function library() {
+function results() {
   const q = query.trim().toLowerCase();
   let list, title, extra = '';
   if (q) {
@@ -127,16 +127,29 @@ function library() {
     extra = `<span>${esc(set.date)}</span>`;
   }
   const inSet = !q && filter !== 'all';
-  app.innerHTML = `
-    <p class="kicker">Our Songbook</p><h1>Search Songs</h1><span class="tick"></span>
-    <label class="search"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9.5" cy="9.5" r="7.5"/><path d="M15 15l5.5 5.5"/></svg>
-      <input id="q" type="search" placeholder="Search title, lyrics, or number" value="${esc(query)}" autocomplete="off" aria-label="Search title, lyrics, or number"></label>
-    <div class="chips">${[['all','All<br>Songs'],['this','This<br>Sunday'],['last','Last<br>Sunday']].map(([k,l]) => `<button data-filter="${k}" aria-pressed="${!q && filter===k}">${l}</button>`).join('')}</div>
+  document.querySelectorAll('.chips button').forEach(b => b.setAttribute('aria-pressed', String(!q && filter === b.dataset.filter)));
+  document.getElementById('results').innerHTML = `
     <div class="head"><h2 class="it">${title}</h2>${extra}</div>
     <ul class="list">${list.length ? list.map((s, i) => row(s, i, inSet ? {num: String(i + 1).padStart(2, '0')} : {})).join('') : '<li class="empty">No songs found.</li>'}</ul>
     ${inSet ? `<p class="note">Order of songs from the Planning Center plan.</p>` : ''}`;
-  const qi = document.getElementById('q');
-  qi.addEventListener('input', () => { query = qi.value; const pos = qi.selectionStart; library(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); });
+}
+
+function library() {
+  if (!document.getElementById('q')) {
+    app.innerHTML = `
+    <p class="kicker">Our Songbook</p><h1>Search Songs</h1><span class="tick"></span>
+    <label class="search"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9.5" cy="9.5" r="7.5"/><path d="M15 15l5.5 5.5"/></svg>
+      <input id="q" type="search" placeholder="Search title, lyrics, or number" autocomplete="off" aria-label="Search title, lyrics, or number"></label>
+    <div class="chips">${[['all','All<br>Songs'],['this','This<br>Sunday'],['last','Last<br>Sunday']].map(([k,l]) => `<button data-filter="${k}">${l}</button>`).join('')}</div>
+    <div id="results"></div>`;
+    const qi = document.getElementById('q');
+    qi.value = query;
+    let timer;
+    qi.addEventListener('input', () => { query = qi.value; clearTimeout(timer); timer = setTimeout(results, 120); });
+  } else if (document.getElementById('q').value !== query) {
+    document.getElementById('q').value = query;
+  }
+  results();
 }
 
 function parse(ly) {
@@ -216,6 +229,19 @@ addEventListener('scroll', () => {
   if (Math.abs(d) > 6 || y < 40) lastY = y;
 }, {passive: true});
 addEventListener('hashchange', () => { tabBar.classList.remove('mini'); lastY = 0; });
+
+function fitTitles() {
+  document.querySelectorAll('#app h1').forEach(h => {
+    h.style.fontSize = '';
+    let size = parseFloat(getComputedStyle(h).fontSize);
+    const r = document.createRange();
+    const over = () => { r.selectNodeContents(h); const box = h.getBoundingClientRect(); return Math.max(...[...r.getClientRects()].map(x => x.right)) > box.right + 0.5; };
+    while (over() && size > 18) { size -= 0.5; h.style.fontSize = size + 'px'; }
+  });
+}
+new MutationObserver(fitTitles).observe(app, {childList: true});
+addEventListener('resize', fitTitles);
+if (document.fonts) document.fonts.ready.then(fitTitles);
 addEventListener('hashchange', route);
 route();
 }
