@@ -1,0 +1,34 @@
+name: Update songbook from Planning Center
+
+on:
+  schedule:
+    - cron: '17 11 * * 1'   # Mondays about 5:17 AM Central
+  workflow_dispatch:         # "Run workflow" button on the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-songbook
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Pull songs and Sunday lists from Planning Center
+        env:
+          PCO_APP_ID: ${{ secrets.PCO_APP_ID }}
+          PCO_SECRET: ${{ secrets.PCO_SECRET }}
+        run: node scripts/update-songbook.mjs
+      - name: Publish if anything changed
+        run: |
+          if git diff --quiet; then echo "Nothing changed."; exit 0; fi
+          git config user.name "songbook-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Update songs and Sunday lists from Planning Center"
+          git push
